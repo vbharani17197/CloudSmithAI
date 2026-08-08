@@ -1,0 +1,47 @@
+# Secrets — NEVER commit
+.env
+*.env
+!.env.example
+*.pem
+*.key
+secrets.json
+credentials
+
+# Terraform
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+override.tf
+override.tf.json
+
+# Runtime data (per-project state generated at runtime)
+data/projects/*/
+workspaces/*/
+logs/*.log
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+npm-debug.log*
+package-lock.json
+yarn.lock
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+*.swp
+*.bak
+*.tmp

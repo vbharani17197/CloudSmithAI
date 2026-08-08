@@ -1,0 +1,64 @@
+#!/bin/bash
+set -euxo pipefail
+
+# ---- Mount the EBS data volume at /opt/cloudsmith-data ----
+DEVICE=/dev/nvme1n1
+MOUNT=/opt/cloudsmith-data
+mkdir -p "$MOUNT"
+if ! blkid "$DEVICE"; then
+  mkfs -t ext4 "$DEVICE"
+fi
+grep -q "$MOUNT" /etc/fstab || echo "$DEVICE $MOUNT ext4 defaults,nofail 0 2" >> /etc/fstab
+mount -a
+mkdir -p "$MOUNT/data" "$MOUNT/workspaces" "$MOUNT/logs"
+
+# ---- Base packages ----
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -y
+apt-get install -y ca-certificates curl gnupg unzip jq awscli git
+
+# ---- Docker ----
+install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+chmod a+r /etc/apt/keyrings/docker.gpg
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo $VERSION_CODENAME) stable" > /etc/apt/sources.list.d/docker.list
+apt-get update -y
+apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+
+# ---- Ollama on host ----
+curl -fsSL https://ollama.com/install.sh | sh
+mkdir -p /etc/systemd/system/ollama.service.d
+cat > /etc/systemd/system/ollama.service.d/override.conf <<'OVR'
+[Service]
+Environment="OLLAMA_HOST=0.0.0.0:11434"
+OVR
+systemctl daemon-reload
+systemctl restart ollama || true
+
+# ---- Fetch the app ----
+APP_DIR=/opt/cloudsmith-ai
+if [ -n "${app_repo_url}" ]; then
+  git clone "${app_repo_url}" "$APP_DIR" || true
+fi
+mkdir -p "$APP_DIR"
+
+# ---- Pull .env from Secrets Manager ----
+aws secretsmanager get-secret-value \
+  --region ${region} \
+  --secret-id ${secret_name} \
+  --query SecretString --output text \
+  | jq -r 'to_entries[] | "\(.key)=\(.value)"' > "$APP_DIR/.env" || true
+
+# ---- Point app storage at the EBS mount via symlinks ----
+rm -rf "$APP_DIR/data" "$APP_DIR/workspaces" "$APP_DIR/logs"
+ln -s "$MOUNT/data" "$APP_DIR/data"
+ln -s "$MOUNT/workspaces" "$APP_DIR/workspaces"
+ln -s "$MOUNT/logs" "$APP_DIR/logs"
+
+# ---- Start the stack (if compose file present) ----
+cd "$APP_DIR"
+if [ -f docker-compose.yml ]; then
+  docker compose up -d --build || true
+fi
+
+echo "cloudsmith user-data complete"

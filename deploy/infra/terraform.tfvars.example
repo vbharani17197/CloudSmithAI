@@ -1,0 +1,15 @@
+region            = "us-east-1"
+environment       = "sandbox"
+instance_type     = "t3.small"
+data_volume_size  = 30
+key_pair_name     = "cloudsmith-key"
+ssh_ingress_cidr  = "YOUR.IP.ADDR.0/32"
+alarm_email       = "you@example.com"
+budget_limit_usd  = 50
+
+# Optional HTTPS (leave blank to use ALB DNS over HTTP):
+domain_name         = ""
+acm_certificate_arn = ""
+
+# Optional: app repo to auto-clone on boot
+app_repo_url = ""
